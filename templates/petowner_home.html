@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pet Owner Dashboard - VeteriCare</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  />
+
+  <!-- FullCalendar CSS from jsDelivr CDN with proper content-type -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css"
+    rel="stylesheet"
+  />
+</head>
+<body class="main">
+  <div class="dashboard-header">
+    <div class="logo-section">
+      <img src="{{ url_for('static', filename='imgs/logoo.png') }}" alt="VeteriCare Logo" class="logo-img">
+    </div>
+    <h2>Welcome, {{owner_name}}!</h2>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash-popup {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+
+    <div class="profile-dropdown">
+      <div class="profile-icon">
+        <i class="fas fa-user-circle fas-2x"></i>
+        <i class="fas fa-caret-down"></i>
+      </div>
+      <div class="dropdown-content">
+        <a href="#" id="open-profile-modal">View Profile</a>
+        <a href="/logout">Logout</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard-container">
+    <div class="calendar">
+      <h3>Your Upcoming Appointments</h3>
+      <div id="calendar"></div>
+    </div>
+
+  </div>
+
+
+  <!-- Book Appointment FAB -->
+  <a href="/petowner/book" class="fab-button" title="Book Appointment" style="bottom: 100px;">
+      <i class="fas fa-calendar-plus"></i>
+  </a>
+
+  <!-- Manage Pets FAB -->
+  <a href="/petowner/pets" class="fab-button fab-secondary" title="Manage Pets" style="bottom: 180px;">
+      <i class="fas fa-paw"></i>
+  </a>
+
+  <!-- View Health Records FAB -->
+  <a href="/petowner/view-records" class="fab-button fab-tertiary" title="View Health Records" style="bottom: 20px;">
+      <i class="fas fa-notes-medical"></i>
+  </a>
+
+
+  <!-- Background Overlay -->
+<div class="modal-overlay" id="modal-overlay"></div>
+
+<!-- Profile Modal -->
+<div class="modal" id="profile-modal">
+  <div class="profile-container">
+      <h2>My Profile</h2>
+
+    <div id="success-message" class="success-message" style="display: none;"></div>
+
+    <form id="profile-form">
+      <div class="profile-field">
+        <label for="name">Name:</label>
+        <input type="text" name="name" id="name" readonly>
+      </div>
+
+      <div class="profile-field">
+        <label for="email">Email:</label>
+        <input type="email" name="email" id="email" readonly>
+      </div>
+
+      <div class="profile-field">
+        <label for="contact">Contact:</label>
+        <input type="text" name="contact" id="contact" readonly>
+      </div>
+
+      <div class="button-group">
+        <button type="button" id="edit-btn">Edit</button>
+        <button type="submit" id="save-btn" style="display: none;">Save</button>
+        <button type="button" id="close-modal">Close</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+  <!-- FullCalendar JS from jsDelivr CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+
+  <script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var calendarEl = document.getElementById("calendar");
+
+    var calendar = new FullCalendar.Calendar(calendarEl, {
+      initialView: "dayGridMonth",
+      events: "/petowner/calendar-data",
+      eventTextColor: "white",
+      eventDidMount: function (info) {
+        const urgency = (info.event.extendedProps.urgency_level || info.event.extendedProps.urgency || "").toLowerCase();
+
+        // Apply border color to the full event box
+        if (urgency === "emergency") {
+          info.el.style.border = "3px solid red";
+        } else if (urgency === "routine") {
+          info.el.style.border = "3px solid green";
+        } else {
+          info.el.style.border = "2px solid #ccc";
+        }
+
+        info.el.style.borderRadius = "6px";
+      },
+
+      eventContent: function (arg) {
+        const lines = arg.event.title ? arg.event.title.split('|') : [];
+        const container = document.createElement('div');
+        container.style.padding = '3px';
+        container.style.textAlign = 'left';
+        container.style.fontSize = '15px';
+
+        lines.forEach(line => {
+          const div = document.createElement('div');
+          div.textContent = line;
+          div.style.marginBottom = '2px';
+          container.appendChild(div);
+        });
+
+        return { domNodes: [container] };
+      }
+    });
+
+    calendar.render();
+  });
+  </script>
+
+
+  <script>
+document.addEventListener("DOMContentLoaded", function () {
+  const openBtn = document.getElementById("open-profile-modal");
+  const modal = document.getElementById("profile-modal");
+  const overlay = document.getElementById("modal-overlay");
+  const closeBtn = document.getElementById("close-modal");
+  const editBtn = document.getElementById("edit-btn");
+  const saveBtn = document.getElementById("save-btn");
+  const inputs = document.querySelectorAll("#profile-form input");
+
+  // Open modal & load data
+  openBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    fetch("/api/get_profile")
+      .then(res => res.json())
+      .then(data => {
+        document.getElementById("name").value = data.name;
+        document.getElementById("email").value = data.email;
+        document.getElementById("contact").value = data.contact;
+        modal.classList.add("active");
+        overlay.classList.add("active");
+      });
+  });
+
+  // Close modal
+  closeBtn.addEventListener("click", function () {
+    modal.classList.remove("active");
+    overlay.classList.remove("active");
+    inputs.forEach(input => {
+      input.setAttribute("readonly", true);
+      input.classList.remove("editable");
+    });
+    document.getElementById("success-message").style.display = "none";
+    editBtn.style.display = "inline-block";
+    saveBtn.style.display = "none";
+  });
+
+  // Enable edit
+  editBtn.addEventListener("click", function () {
+    inputs.forEach(input => {
+      input.removeAttribute("readonly");
+      input.classList.add("editable");
+    });
+    document.getElementById("success-message").style.display = "none";
+    editBtn.style.display = "none";
+    saveBtn.style.display = "inline-block";
+  });
+
+  // Save updated profile
+  document.getElementById("profile-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    fetch("/api/update_profile", {
+      method: "POST",
+      body: formData
+    }).then(res => res.json()).then(data => {
+      if (data.success) {
+        document.getElementById("success-message").innerText = "Profile updated successfully!";
+        document.getElementById("success-message").style.display = "block";
+        inputs.forEach(input => {
+          input.setAttribute("readonly", true);
+          input.classList.remove("editable");
+        });
+        editBtn.style.display = "inline-block";
+        saveBtn.style.display = "none";
+      }
+    });
+  });
+});
+</script>
+
+</body>
+</html>

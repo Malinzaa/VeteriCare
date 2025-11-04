@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clinic Staff Dashboard - VeteriCare</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css"
+    rel="stylesheet"
+  />
+</head>
+<body class="main calendar-page">
+
+  <div class="dashboard-header">
+    <div class="logo-section">
+      <img
+        src="{{ url_for('static', filename='imgs/logoo.png') }}"
+        alt="VeteriCare Logo"
+        class="logo-img"
+      />
+    </div>
+    <h2>Welcome, {{ staff_name }}!</h2>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash-popup {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+
+
+    <div class="header-right">
+      <div class="notification-bell" id="notification-bell" title="Pending Requests" style="position: relative;">
+        <i class="fas fa-bell fa-xl"></i>
+        <span class="badge" id="notification-count">0</span>
+
+
+        <div id="notification-dropdown" class="notification-dropdown">
+          <h4>Requested Appointments</h4>
+          <div id="pending-requests-list"></div>
+        </div>
+      </div>
+
+
+      <div class="profile-dropdown">
+        <div class="profile-icon">
+          <i class="fas fa-user-circle fas-2x"></i>
+          <i class="fas fa-caret-down"></i>
+        </div>
+        <div class="dropdown-content">
+          <a href="#" id="open-profile-modal">View Profile</a>
+          <a href="/logout">Logout</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard-container">
+    <div class="calendar">
+      <h3>All Scheduled Appointments</h3>
+      <div id="calendar"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-overlay"></div>
+  <div class="modal" id="appointment-modal">
+    <div class="profile-container">
+      <h2>Appointment Details</h2>
+
+      <div id="appointment-success-msg" class="success-message" style="display:none; margin-top:10px;">
+          Appointment details updated successfully!
+        </div>
+
+        <form id="appointment-form">
+        <div class="profile-field">
+          <label for="petName">Pet Name:</label>
+          <input type="text" id="petName" name="petName" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="purpose">Purpose:</label>
+          <input type="text" id="purpose" name="purpose" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="urgency">Urgency Level:</label>
+          <input type="text" id="urgency" name="urgency" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="datetime">Date & Time:</label>
+          <div class="datetime-picker-container">
+            <input type="date" id="datepicker" name="date" readonly class="date-input">
+            <div class="time-selector">
+              <select id="hour-select" name="hour" disabled>
+                <option value="">Hour</option>
+                <!-- Hours will be populated by JavaScript -->
+              </select>
+              <span>:</span>
+              <select id="minute-select" name="minute" disabled>
+                <option value="">Minute</option>
+                <!-- Minutes will be populated by JavaScript -->
+              </select>
+              <select id="ampm-select" name="ampm" disabled>
+                <option value="AM">AM</option>
+                <option value="PM">PM</option>
+              </select>
+            </div>
+          </div>
+          <input type="hidden" id="datetime" name="datetime">
+        </div>
+        <div class="profile-field">
+          <label for="vetName">Vet Name:</label>
+          <select id="vetName" name="vetName" disabled>
+              <option value="">Unassigned</option>
+          </select>
+        </div>
+        <div class="profile-field">
+          <label for="status">Status:</label>
+          <select id="status" name="status" disabled>
+              <option value="Pending">Pending</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <input type="hidden" id="appId" name="appId" value="">
+
+        <div class="button-group">
+          <button type="button" id="edit-appointment-btn">Edit</button>
+          <button type="submit" id="save-appointment-btn" style="display:none;">Save</button>
+          <button type="button" id="close-appointment-modal">Close</button>
+        </div>
+
+        </form>
+    </div>
+  </div>
+
+  <div class="modal" id="assign-vet-modal">
+    <div class="profile-container">
+      <h3>Assign Vet</h3>
+      <p id="assign-date-time"><strong>Date & Time:</strong> </p>
+      <div class="profile-field">
+        <label for="assign-vet-select">Select Vet:</label>
+        <select id="assign-vet-select">
+          <option value="">Select a vet</option>
+        </select>
+      </div>
+      <div class="button-group">
+        <button id="assign-vet-btn" class="assign-confirm-btn" disabled>Assign Vet & Confirm</button>
+        <button id="assign-vet-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="profile-modal">
+    <div class="profile-container">
+      <h2>My Profile</h2>
+
+      <div id="success-message" class="success-message" style="display: none;"></div>
+
+      <form id="profile-form">
+        <div class="profile-field">
+          <label for="name">Name:</label>
+          <input type="text" name="name" id="name" readonly />
+        </div>
+
+        <div class="profile-field">
+          <label for="email">Email:</label>
+          <input type="email" name="email" id="email" readonly />
+        </div>
+
+        <div class="profile-field">
+          <label for="contact">Contact:</label>
+          <input type="text" name="contact" id="contact" readonly />
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="edit-btn">Edit</button>
+          <button type="submit" id="save-btn" style="display: none;">Save</button>
+          <button type="button" id="close-profile-modal">Close</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <div id="notificationModal" class="modal">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeNotificationModal()">&times;</span>
+      <h2>Requested Appointments</h2>
+
+      {% if requested_appointments %}
+        {% for app in requested_appointments %}
+          <div class="request-box">
+            <p><strong>Pet:</strong> {{ app.pet_name }}</p>
+            <p><strong>Date:</strong> {{ app.date }}</p>
+            <p><strong>Time:</strong> {{ app.time }}</p>
+            <p><strong>Purpose:</strong> {{ app.purpose }}</p>
+            <form method="POST" action="{{ url_for('handle_request') }}">
+              <input type="hidden" name="appointment_id" value="{{ app.appId }}">
+              <button class="btn-confirm" type="submit" name="action" value="confirm">Confirm</button>
+              <button class="btn-cancel" type="submit" name="action" value="cancel">Cancel</button>
+            </form>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="no-requests-container">
+          <p class="no-requests">No requested appointments.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+
+    const calendarEl = document.getElementById("calendar");
+
+    const calendar = new FullCalendar.Calendar(calendarEl, {
+      initialView: "dayGridMonth",
+      events: "/staff/calendar-data",
+      eventColor: "#8D6748",
+      eventTextColor: "white",
+
+      eventContent: function(arg) {
+        const data = arg.event.extendedProps || {};
+        const title = arg.event.title || "";
+        const urgency = data.urgency || "";
+        let urgencyColor = "";
+        if (urgency.toLowerCase() === "emergency") urgencyColor = "red";
+        else if (urgency.toLowerCase() === "routine") urgencyColor = "green";
+
+        const parts = title.split("|").map(p => p.trim());
+
+        const container = document.createElement("div");
+        container.style.textAlign = "left";
+
+        // Add each line of title as a text node + <br>
+        parts.forEach((part) => {
+            const line = document.createElement("div"); // block per line
+            line.textContent = part;
+            line.style.textAlign = "left";
+            container.appendChild(line);
+        });
+
+        // Add urgency as a separate text node in a span (forces line below)
+        if (urgency) {
+            const urgencySpan = document.createElement("span");
+            urgencySpan.textContent = urgency;
+            urgencySpan.classList.add("urgency-label"); // CSS for text-shadow / stroke
+            urgencySpan.style.color = urgencyColor;
+            urgencySpan.style.fontWeight = "bold";
+            urgencySpan.style.display = "block";
+            container.appendChild(urgencySpan);
+        }
+
+        return { domNodes: [container] };
+    },
+
+      eventDidMount: function(info) {
+        const urgency = info.event.extendedProps?.urgency?.toLowerCase();
+        if (urgency === "emergency") {
+          info.el.style.backgroundColor = "red";
+          info.el.style.color = "white";
+        } else if (urgency === "routine") {
+          info.el.style.backgroundColor = "green";
+          info.el.style.color = "white";
+        }
+      },
+
+      eventClick: info => {
+        const data = info.event.extendedProps;
+
+        petNameInput.value = data.pet_name || "";
+        purposeInput.value = data.purpose || "";
+        urgencyInput.value = data.urgency || "";
+        if (data.date && data.time) {
+          datepickerInput.value = data.date;
+          
+          // Parse time (handle both "HH:MM:SS" and "HH:MM" formats)
+          const timeParts = data.time.split(':');
+          let hours = parseInt(timeParts[0]);
+          let minutes = timeParts[1];
+          
+          // Ensure minutes are exactly 2 digits and match dropdown options
+          minutes = minutes.padStart(2, '0').substring(0, 2); // Ensure "09" instead of "9"
+          
+          // Convert to 12-hour format for the selector
+          let ampm = 'AM';
+          if (hours >= 12) {
+            ampm = 'PM';
+            if (hours > 12) hours -= 12;
+          }
+          if (hours === 0) hours = 12;
+          
+          hourSelect.value = hours.toString().padStart(2, '0');
+          minuteSelect.value = minutes; // This should now match dropdown options
+          ampmSelect.value = ampm;
+          
+          updateHiddenDatetime();
+        } else {
+          datepickerInput.value = "";
+          hourSelect.value = "";
+          minuteSelect.value = "";
+          ampmSelect.value = "AM";
+        }
+
+        // Set current vet
+        vetNameInput.setAttribute("data-current-id", data.vetId || "");
+        vetNameInput.setAttribute("data-current-name", data.vet_name || "");
+
+        vetNameInput.innerHTML = `<option value="${data.vetId || ''}">${data.vet_name || 'Unassigned'}</option>`;
+
+        vetNameInput.value = data.vetId || "";
+
+        statusSelect.value  = data.status || "Pending";
+        appIdInput.value    = info.event.id;       
+
+        urgencyInput.style.color =
+          data.urgency?.toLowerCase() === "emergency"
+            ? "red"
+            : data.urgency?.toLowerCase() === "routine"
+            ? "green"
+            : "";
+
+        disableAppointmentFields();
+        successMsg.style.display = "none";
+        modalOverlay.classList.add("active");
+        appointmentModal.classList.add("active");
+    }
+
+    });
+
+    calendar.render();
+
+
+
+    const modalOverlay     = document.getElementById("modal-overlay");
+    const appointmentModal = document.getElementById("appointment-modal");
+
+    const petNameInput   = document.getElementById("petName");
+    const purposeInput   = document.getElementById("purpose");
+    const urgencyInput   = document.getElementById("urgency");
+    const vetNameInput   = document.getElementById("vetName");
+    const statusSelect   = document.getElementById("status");
+    const appIdInput     = document.getElementById("appId");
+
+    const datepickerInput = document.getElementById("datepicker");
+    const hourSelect = document.getElementById("hour-select");
+    const minuteSelect = document.getElementById("minute-select");
+    const ampmSelect = document.getElementById("ampm-select");
+    const datetimeHiddenInput = document.getElementById("datetime");
+
+    const editAppBtn   = document.getElementById("edit-appointment-btn");
+    const saveAppBtn   = document.getElementById("save-appointment-btn");
+    const closeAppBtn  = document.getElementById("close-appointment-modal");
+    const successMsg   = document.getElementById("appointment-success-msg");
+
+    function enableAppointmentFields() {
+      [datepickerInput, vetNameInput, statusSelect].forEach(i => {
+        i.removeAttribute("readonly");
+        i.classList.add("editable");
+      });
+
+      [hourSelect, minuteSelect, ampmSelect].forEach(select => {
+        select.disabled = false;
+        select.classList.add("editable");
+      });
+      
+      statusSelect.removeAttribute("disabled");
+      vetNameInput.disabled = false;
+    }
+
+
+    function disableAppointmentFields() {
+      [datepickerInput].forEach(i => {
+        i.setAttribute("readonly", "readonly");
+        i.classList.remove("editable");
+      });
+      
+      // Disable time selects
+      [hourSelect, minuteSelect, ampmSelect].forEach(select => {
+        select.disabled = true;
+        select.classList.remove("editable");
+      });
+      
+      vetNameInput.disabled = true;
+      vetNameInput.classList.remove("editable");
+      statusSelect.setAttribute("disabled", "disabled");
+      
+      editAppBtn.style.display = "inline-block";
+      saveAppBtn.style.display = "none";
+    }
+
+
+    // Inside editAppBtn click handler
+    editAppBtn.addEventListener("click", async () => {
+      enableAppointmentFields();
+      editAppBtn.style.display = "none";
+      saveAppBtn.style.display = "inline-block";
+
+      vetNameInput.disabled = false;
+
+      try {
+        // Only send appId to backend
+        const res = await fetch("/staff/available_vets", {
+          method: "POST",
+          body: new URLSearchParams({
+            appId: appIdInput.value
+          })
+        });
+
+        const vets = await res.json();
+
+        vetNameInput.innerHTML = "";
+
+        const currentVetId = vetNameInput.getAttribute("data-current-id") || "";
+        const currentVetName = vetNameInput.getAttribute("data-current-name") || "";
+
+        // Add vets from server (available + current)
+        vets.forEach(v => {
+          const option = document.createElement("option");
+          option.value = v.vetId;
+          option.textContent = `Dr. ${v.name}`;
+          if (v.vetId == currentVetId) option.selected = true;
+          vetNameInput.appendChild(option);
+        });
+
+      } catch (err) {
+        console.error(err);
+        alert("Failed to fetch available vets.");
+      }
+    });
+
+
+    closeAppBtn.addEventListener("click", () => {
+      appointmentModal.classList.remove("active");
+      modalOverlay.classList.remove("active");
+    });
+
+    document.getElementById("appointment-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+
+      const selectedVetOption = vetNameInput.options[vetNameInput.selectedIndex];
+      if (selectedVetOption && selectedVetOption.textContent) {
+        // Send the vet name without "Dr." prefix
+        const vetName = selectedVetOption.textContent.replace('Dr. ', '');
+        formData.set('vetName', vetName);
+      }
+
+      try {
+        const res = await fetch("/staff/update_appointment_status", {
+          method: "POST",
+          body: formData
+        });
+        const json = await res.json();
+
+        if (json.success) {
+          successMsg.style.display = "block";
+          disableAppointmentFields();
+          calendar.refetchEvents();        
+          fetchPendingRequests();              
+        } else {
+          alert("Failed to update appointment.");
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Error updating appointment.");
+      }
+    });
+
+
+    function updateHiddenDatetime() {
+      const date = datepickerInput.value;
+      const hour = hourSelect.value;
+      const minute = minuteSelect.value;
+      const ampm = ampmSelect.value;
+      
+      if (date && hour && minute && ampm) {
+        // Convert to 24-hour format
+        let hours24 = parseInt(hour);
+        if (ampm === 'PM' && hours24 < 12) {
+          hours24 += 12;
+        } else if (ampm === 'AM' && hours24 === 12) {
+          hours24 = 0;
+        }
+        
+        const time24 = `${hours24.toString().padStart(2, '0')}:${minute}`;
+        datetimeHiddenInput.value = `${date} ${time24}`;
+      } else {
+        datetimeHiddenInput.value = "";
+      }
+    }
+
+    // Populate hour and minute options on page load
+    function initializeTimeSelectors() {
+      // Clear existing options first
+      hourSelect.innerHTML = '<option value="">Hour</option>';
+      minuteSelect.innerHTML = '<option value="">Minute</option>';
+      
+      // Populate hours (1-12)
+      for (let i = 1; i <= 12; i++) {
+        const option = document.createElement('option');
+        option.value = i.toString().padStart(2, '0');
+        option.textContent = i.toString();
+        hourSelect.appendChild(option);
+      }
+      
+      // Populate minutes (00, 15, 30, 45)
+      const minuteOptions = ['00', '15', '30', '45'];
+      minuteOptions.forEach(minute => {
+        const option = document.createElement('option');
+        option.value = minute;
+        option.textContent = minute;
+        minuteSelect.appendChild(option);
+      });
+    }
+
+    // Add event listeners to update hidden datetime when any time field changes
+    [datepickerInput, hourSelect, minuteSelect, ampmSelect].forEach(element => {
+      element.addEventListener('change', updateHiddenDatetime);
+    });
+
+    // Initialize time selectors when DOM is loaded
+    initializeTimeSelectors();
+
+
+    const openProfileBtn   = document.getElementById("open-profile-modal");
+    const profileModal     = document.getElementById("profile-modal");
+    const closeProfileBtn  = document.getElementById("close-profile-modal");
+    const editProfileBtn   = document.getElementById("edit-btn");
+    const saveProfileBtn   = document.getElementById("save-btn");
+    const profileInputs    = document.querySelectorAll("#profile-form input");
+    const profileMsg       = document.getElementById("success-message");
+
+    function setProfileReadonly(readonly) {
+      profileInputs.forEach(inp => {
+        if (readonly) {
+          inp.setAttribute("readonly", "readonly");
+          inp.classList.remove("editable");
+        } else {
+          inp.removeAttribute("readonly");
+          inp.classList.add("editable");
+        }
+      });
+    }
+
+    openProfileBtn.addEventListener("click", async e => {
+      e.preventDefault();
+      const data = await (await fetch("/api/staff/get_profile")).json();
+      document.getElementById("name").value    = data.name;
+      document.getElementById("email").value   = data.email;
+      document.getElementById("contact").value = data.contact;
+      profileModal.classList.add("active");
+      modalOverlay.classList.add("active");
+    });
+
+    closeProfileBtn.addEventListener("click", () => {
+      profileModal.classList.remove("active");
+      modalOverlay.classList.remove("active");
+      setProfileReadonly(true);
+      profileMsg.style.display = "none";
+      editProfileBtn.style.display = "inline-block";
+      saveProfileBtn.style.display = "none";
+    });
+
+    editProfileBtn.addEventListener("click", () => {
+      setProfileReadonly(false);
+      profileMsg.style.display = "none";
+      editProfileBtn.style.display = "none";
+      saveProfileBtn.style.display = "inline-block";
+    });
+
+    document.getElementById("profile-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const res  = await fetch("/api/staff/update_profile", { method:"POST", body:formData });
+      const json = await res.json();
+      if (json.success) {
+        profileMsg.innerText = "Profile updated successfully!";
+        profileMsg.style.display = "block";
+        setProfileReadonly(true);
+        editProfileBtn.style.display = "inline-block";
+        saveProfileBtn.style.display = "none";
+      }
+    });
+
+
+
+    const notificationBell   = document.getElementById("notification-bell");
+    const notificationCount  = document.getElementById("notification-count");
+    const pendingList        = document.getElementById("pending-requests-list");
+    const notificationDropdown = document.getElementById("notification-dropdown");
+
+    async function updateAppointmentStatus(appId, status) {
+      const fd = new FormData();
+      fd.append("appId",  appId);
+      fd.append("status", status);
+      const res  = await fetch("/staff/update_appointment_status", { method:"POST", body:fd });
+      const json = await res.json();
+      if (json.success) {
+        calendar.refetchEvents();
+        fetchPendingRequests();
+      } else {
+        alert("Failed to update appointment.");
+      }
+    }
+
+    function formatTime12Hour(timeStr) {
+      // Expects "HH:MM:SS", returns "h:MM AM/PM"
+      if (!timeStr) return "";
+      const [hourStr, minStr] = timeStr.split(":");
+      let hour = parseInt(hourStr);
+      const min = minStr;
+      const ampm = hour >= 12 ? "PM" : "AM";
+      hour = hour % 12;
+      if (hour === 0) hour = 12;
+      return `${hour}:${min} ${ampm}`;
+  }
+
+
+    let currentAppToAssign = null; // global
+
+    const assignModal = document.getElementById("assign-vet-modal");
+    const assignDateTime = document.getElementById("assign-date-time");
+    const vetSelect = document.getElementById("assign-vet-select");
+    const confirmBtn = document.getElementById("assign-vet-btn");
+    const cancelBtn = document.getElementById("assign-vet-cancel-btn");
+
+    // Modal Confirm & Assign (attach once)
+    confirmBtn.onclick = async () => {
+      if (!currentAppToAssign) return alert("No appointment selected.");
+      const selectedVetId = vetSelect.value;
+      if (!selectedVetId) return alert("Select a vet.");
+
+      try {
+        const fd = new FormData();
+        fd.append("appId", currentAppToAssign.appId);
+        fd.append("date", currentAppToAssign.date);
+        fd.append("time", currentAppToAssign.time);
+        fd.append("vetId", selectedVetId);  // make sure vetId is included
+
+        const res = await fetch("/staff/assign_confirm_final", { method: "POST", body: fd });
+        const json = await res.json();
+
+        if (json.success) {
+          assignModal.classList.remove("active");
+          modalOverlay.classList.remove("active");
+          currentAppToAssign = null;
+          vetSelect.value = "";
+          fetchPendingRequests();
+          calendar.refetchEvents();
+        } else {
+          alert(json.error || "Failed to assign vet.");
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Error assigning vet.");
+      }
+    };
+
+
+    // Cancel button (attach once)
+    cancelBtn.onclick = () => {
+      assignModal.classList.remove("active");
+      modalOverlay.classList.remove("active");
+      currentAppToAssign = null;
+      vetSelect.value = "";
+    };
+
+    // Enable confirm button when a vet is selected
+    vetSelect.onchange = () => { confirmBtn.disabled = !vetSelect.value; };
+
+    async function fetchPendingRequests() {
+      try {
+        const data = await (await fetch("/staff/pending_requests")).json();
+        const pendingList = document.getElementById("pending-requests-list");
+        pendingList.innerHTML = "";
+
+        if (data.length === 0) {
+          notificationCount.style.display = "none";
+          pendingList.innerHTML = `<p style='color:#666; margin:0;'>No requested appointments.</p>`;
+          return;
+        } else {
+          notificationCount.style.display = "inline-block";
+          notificationCount.textContent = data.length;
+        }
+
+        data.forEach(req => {
+          const item = document.createElement("div");
+          item.className = "pending-request-item";
+          item.innerHTML = `
+            <strong>Pet:</strong> ${req.pet_name}<br>
+            <strong>Purpose:</strong> ${req.purpose}<br>
+            <strong>Urgency:</strong> ${req.urgency_level}<br>
+            <button class="btn-confirm" data-id="${req.appId}">Confirm</button>
+            <button class="btn-cancel" data-id="${req.appId}">Cancel</button>
+          `;
+          pendingList.appendChild(item);
+        });
+
+        // --- Pending request Confirm buttons ---
+        pendingList.querySelectorAll(".btn-confirm").forEach(btn => {
+          btn.onclick = async e => {
+            const appId = e.target.dataset.id;
+
+            // Get auto-allocated date/time
+            const slotRes = await fetch("/staff/assign_confirm", {
+              method: "POST",
+              body: new URLSearchParams({ appId })
+            });
+            const slotData = await slotRes.json();
+            if (!slotData.success) { 
+              alert(slotData.error); 
+              return; 
+            }
+
+            currentAppToAssign = {
+              appId: appId,
+              date: slotData.date,
+              time: slotData.time
+            };
+
+            // Convert time to 12h for display
+            const [hourStr, minStr] = slotData.time.split(":");
+            let hour = parseInt(hourStr);
+            const min = minStr;
+            const ampm = hour >= 12 ? "PM" : "AM";
+            hour = hour % 12 || 12;
+            const timeStr = `${hour}:${min} ${ampm}`;
+
+            const vets = slotData.available_vets || [];
+                if (!vets.length) { 
+                  alert("No vets available."); 
+                  return; 
+                }
+
+            assignDateTime.innerHTML = `<strong>Date & Time:</strong> ${slotData.date} ${timeStr}`;
+            vetSelect.innerHTML = `<option value="">Select a vet</option>` +
+              vets.map(v => `<option value="${v.vetId}">Dr. ${v.name}</option>`).join("");
+
+            confirmBtn.disabled = true;
+            assignModal.classList.add("active");
+            modalOverlay.classList.add("active");
+          };
+        });
+
+        // --- Pending request Cancel buttons ---
+        pendingList.querySelectorAll(".btn-cancel").forEach(btn =>
+          btn.addEventListener("click", e =>
+            updateAppointmentStatus(e.target.dataset.id, "Cancelled")
+          )
+        );
+
+      } catch (err) {
+        console.error(err);
+        notificationCount.style.display = "none";
+        pendingList.innerHTML = "<p>Error loading requests.</p>";
+      }
+    }
+
+
+    notificationBell.addEventListener("click", () => {
+      if (notificationDropdown.style.display === "none" || notificationDropdown.style.display === "") {
+        notificationDropdown.style.display = "block";
+      } else {
+        notificationDropdown.style.display = "none";
+      }
+    });
+
+    // Close dropdown if click outside bell or dropdown
+    document.addEventListener("click", (e) => {
+      if (!notificationBell.contains(e.target)) {
+        notificationDropdown.style.display = "none";
+      }
+    });
+
+    // initial load
+    fetchPendingRequests();
+
+  });
+  </script>
+</body>
+</html>

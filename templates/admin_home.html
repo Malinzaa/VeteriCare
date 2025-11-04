@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin Dashboard - VeteriCare</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css"
+    rel="stylesheet"
+  />
+</head>
+<body class="main calendar-page">
+
+  <div class="dashboard-header">
+    <div class="logo-section">
+      <img
+        src="{{ url_for('static', filename='imgs/logoo.png') }}"
+        alt="VeteriCare Logo"
+        class="logo-img"
+      />
+    </div>
+    <h2>Welcome, {{ admin_name }}!</h2>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash-popup {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="header-right">
+      <div class="profile-dropdown">
+        <div class="profile-icon">
+          <i class="fas fa-user-circle fas-2x"></i>
+          <i class="fas fa-caret-down"></i>
+        </div>
+        <div class="dropdown-content">
+          <a href="#" id="open-profile-modal">View Profile</a>
+          <a href="/logout">Logout</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard-container">
+    <div class="calendar-section">
+      <div class="calendar">
+        <h3>All Scheduled Appointments</h3>
+        <div id="calendar"></div>
+      </div>
+    </div>
+  </div>
+
+
+  <a href="/admin/manage_database" class="fab-button" title="Manage Database">
+      <i class="fas fa-database"></i>
+  </a>
+  <a href="/admin/manage_users" class="fab-button fab-secondary" title="Manage Users">
+      <i class="fas fa-users"></i>
+  </a>
+
+
+
+  <!-- Appointment Modal (readonly) -->
+  <div class="modal-overlay" id="modal-overlay"></div>
+  <div class="modal" id="appointment-modal">
+    <div class="profile-container">
+      <h2>Appointment Details</h2>
+
+      <form id="appointment-form">
+        <div class="profile-field">
+          <label for="petName">Pet Name:</label>
+          <input type="text" id="petName" name="petName" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="purpose">Purpose:</label>
+          <input type="text" id="purpose" name="purpose" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="urgency">Urgency Level:</label>
+          <input type="text" id="urgency" name="urgency" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="datetime">Date & Time:</label>
+          <input type="text" id="datetime" name="datetime" readonly>
+        </div>
+        <div class="profile-field">
+          <label for="vetName">Vet Name:</label>
+          <input type="text" id="vetName" name="vetName" readonly>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="close-appointment-modal">Close</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div class="modal" id="profile-modal">
+    <div class="profile-container">
+      <h2>My Profile</h2>
+      <div id="success-message" class="success-message" style="display: none;"></div>
+
+      <form id="profile-form">
+        <div class="profile-field">
+          <label for="name">Name:</label>
+          <input type="text" name="name" id="name" readonly />
+        </div>
+
+        <div class="profile-field">
+          <label for="email">Email:</label>
+          <input type="email" name="email" id="email" readonly />
+        </div>
+
+        <div class="profile-field">
+          <label for="contact">Contact:</label>
+          <input type="text" name="contact" id="contact" readonly />
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="edit-btn">Edit</button>
+          <button type="submit" id="save-btn" style="display: none;">Save</button>
+          <button type="button" id="close-profile-modal">Close</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+    // Calendar element
+    const calendarEl = document.getElementById("calendar");
+
+    // Modal elements
+    const modalOverlay     = document.getElementById("modal-overlay");
+    const appointmentModal = document.getElementById("appointment-modal");
+    const petNameInput     = document.getElementById("petName");
+    const purposeInput     = document.getElementById("purpose");
+    const urgencyInput     = document.getElementById("urgency");
+    const datetimeInput    = document.getElementById("datetime");
+    const vetNameInput     = document.getElementById("vetName");
+
+    // Profile modal elements
+    const openProfileBtn   = document.getElementById("open-profile-modal");
+    const profileModal     = document.getElementById("profile-modal");
+    const closeProfileBtn  = document.getElementById("close-profile-modal");
+    const editProfileBtn   = document.getElementById("edit-btn");
+    const saveProfileBtn   = document.getElementById("save-btn");
+    const profileInputs    = document.querySelectorAll("#profile-form input");
+    const profileMsg       = document.getElementById("success-message");
+
+    // Initialize FullCalendar
+    const calendar = new FullCalendar.Calendar(calendarEl, {
+      initialView: "dayGridMonth",
+      events: "/admin/calendar-data",
+      eventColor: "#8D6748",
+      eventTextColor: "white",
+
+      // Render event content (Pet | Purpose | Time)
+      eventContent: function(arg) {
+        const container = document.createElement("div");
+        const parts = arg.event.title.split("|").map(p => p.trim());
+        parts.forEach((part, index) => {
+          const div = document.createElement("div");
+          div.textContent = part;
+          container.appendChild(div);
+        });
+        return { domNodes: [container] };
+      },
+
+      // Click event to show modal with full appointment info
+      eventClick: info => {
+        const data = info.event.extendedProps;
+
+        petNameInput.value = data.pet_name || "";
+        purposeInput.value = data.purpose || "";
+        urgencyInput.value = data.urgency || "";
+        datetimeInput.value = `${data.date} ${data.time}` || "";
+        vetNameInput.value = data.vet_name || "Unassigned";
+
+        // Color urgency text in modal
+        urgencyInput.style.color =
+          data.urgency?.toLowerCase() === "emergency"
+            ? "red"
+            : data.urgency?.toLowerCase() === "routine"
+            ? "green"
+            : "";
+
+        modalOverlay.classList.add("active");
+        appointmentModal.classList.add("active");
+      }
+    });
+
+    calendar.render();
+
+    // Close appointment modal
+    document.getElementById("close-appointment-modal").addEventListener("click", () => {
+      appointmentModal.classList.remove("active");
+      modalOverlay.classList.remove("active");
+    });
+
+    // Profile modal helpers
+    function setProfileReadonly(readonly) {
+      profileInputs.forEach(inp => {
+        if (readonly) {
+          inp.setAttribute("readonly", "readonly");
+          inp.classList.remove("editable");
+        } else {
+          inp.removeAttribute("readonly");
+          inp.classList.add("editable");
+        }
+      });
+    }
+
+    openProfileBtn.addEventListener("click", async e => {
+      e.preventDefault();
+      const data = await (await fetch("/api/admin/get_profile")).json();
+      document.getElementById("name").value    = data.name;
+      document.getElementById("email").value   = data.email;
+      document.getElementById("contact").value = data.contact;
+      profileModal.classList.add("active");
+      modalOverlay.classList.add("active");
+    });
+
+    closeProfileBtn.addEventListener("click", () => {
+      profileModal.classList.remove("active");
+      modalOverlay.classList.remove("active");
+      setProfileReadonly(true);
+      profileMsg.style.display = "none";
+      editProfileBtn.style.display = "inline-block";
+      saveProfileBtn.style.display = "none";
+    });
+
+    editProfileBtn.addEventListener("click", () => {
+      setProfileReadonly(false);
+      profileMsg.style.display = "none";
+      editProfileBtn.style.display = "none";
+      saveProfileBtn.style.display = "inline-block";
+    });
+
+    document.getElementById("profile-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const res = await fetch("/api/admin/update_profile", { method:"POST", body:formData });
+      const json = await res.json();
+      if (json.success) {
+        profileMsg.innerText = "Profile updated successfully!";
+        profileMsg.style.display = "block";
+        setProfileReadonly(true);
+        editProfileBtn.style.display = "inline-block";
+        saveProfileBtn.style.display = "none";
+      }
+    });
+
+  });
+  </script>
+
+</body>
+</html>

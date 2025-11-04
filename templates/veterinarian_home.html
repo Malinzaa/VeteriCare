@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Veterinarian Dashboard - VeteriCare</title>
+	<link rel="stylesheet" href="{{ url_for('static',filename='css/style.css')}}">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  	<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet" />
+
+</head>
+<body class="main calendar-page">
+
+	<div class="dashboard-header">
+		<div class="logo-section">
+			<img src="{{ url_for('static', filename='imgs/logoo.png') }}" alt="VeteriCare Logo" class="logo-img">
+		</div>
+		<h2>Welcome, Dr. {{vet_name}}!</h2>
+		{% with messages = get_flashed_messages(with_categories=true) %}
+		  {% if messages %}
+		    {% for category, message in messages %}
+		      <div class="flash-popup {{ category }}">{{ message }}</div>
+		    {% endfor %}
+		  {% endif %}
+		{% endwith %}
+
+
+		<div class="profile-dropdown">
+			<div class="profile-icon">
+				<i class="fas fa-user-circle fas-2x"></i>
+				<i class="fas fa-caret-down"></i>
+			</div>
+			<div class="dropdown-content">
+				<a href="#" id="open-profile-modal">View Profile</a>
+				<a href="/logout">Logout</a>
+			</div>
+		</div>
+	</div>
+
+	<div class="dashboard-container">
+		<div class="calendar">
+			<h3>Your Appointments</h3>
+			<div id="calendar"></div>
+		</div>
+	</div>
+
+	<a href="/vet/manage-records" class="fab-button" title="Manage Health Records">
+		<i class="fas fa-notes-medical"></i>
+	</a>
+
+	<div class="modal-overlay" id="modal-overlay"></div>
+	<div class="modal" id="appointment-modal">
+		<div class="profile-container">
+			<h2>Appointment Details</h2>
+			<div class="profile-field"><label>Pet Name:</label><input type="text" id="petName" readonly></div>
+			<div class="profile-field"><label>Purpose:</label><input type="text" id="purpose" readonly></div>
+			<div class="profile-field"><label>Urgency Level:</label><input type="text" id="urgency" readonly></div>
+			<div class="profile-field"><label>Date & Time:</label><input type="text" id="datetime" readonly></div>
+			<div class="button-group">
+				<button type="button" id="close-modal">Close</button>
+			</div>
+		</div>
+	</div>
+
+		<!-- Veterinarian Profile Modal -->
+	<div class="modal" id="profile-modal">
+  		<div class="profile-container">
+    		<h2>My Profile</h2>
+
+    			<div id="success-message" class="success-message" style="display: none;"></div>
+
+    			<form id="profile-form">
+      				<div class="profile-field">
+        				<label for="name">Name:</label>
+        				<input type="text" name="name" id="name" readonly>
+      				</div>
+
+      				<div class="profile-field">
+        				<label for="email">Email:</label>
+        				<input type="email" name="email" id="email" readonly>
+      				</div>
+
+      				<div class="profile-field">
+        				<label for="contact">Contact:</label>
+        				<input type="text" name="contact" id="contact" readonly>
+      				</div>
+
+      				<div class="profile-field">
+        				<label for="specialty">Specialty:</label>
+        				<input type="text" name="specialty" id="specialty" readonly>
+      				</div>
+
+      				<div class="button-group">
+        				<button type="button" id="edit-btn">Edit</button>
+        				<button type="submit" id="save-btn" style="display: none;">Save</button>
+        				<button type="button" id="close-profile-modal">Close</button>
+      				</div>
+    			</form>
+  		</div>
+	</div>
+
+	<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+	<script>
+	document.addEventListener("DOMContentLoaded", function() {
+	    const calendar = new FullCalendar.Calendar(document.getElementById("calendar"), {
+	        initialView: "dayGridMonth",
+	        events: "/veterinarian/calendar-data",
+	        eventColor: "#8D6748",
+	        eventTextColor: "white",
+
+	        eventContent: function(arg) {
+	            const data = arg.event.extendedProps || {};
+	            const title = arg.event.title || "";
+	            const urgency = data.urgency || "";
+	            let urgencyColor = "";
+	            if (urgency.toLowerCase() === "emergency") urgencyColor = "red";
+	            else if (urgency.toLowerCase() === "routine") urgencyColor = "green";
+
+	            const parts = title.split("|").map(p => p.trim());
+
+	            const container = document.createElement("div");
+	            container.style.textAlign = "left";
+
+	            // Add each line of title as a text node + <br>
+	            parts.forEach((part) => {
+	                const line = document.createElement("div"); // block per line
+	                line.textContent = part;
+	                line.style.textAlign = "left";
+	                container.appendChild(line);
+	            });
+
+	            // Add urgency as a separate text node in a span (forces line below)
+	            if (urgency) {
+	                const urgencySpan = document.createElement("span");
+	                urgencySpan.textContent = urgency;
+	                urgencySpan.classList.add("urgency-label"); // CSS for text-shadow / stroke
+	                urgencySpan.style.color = urgencyColor;
+	                urgencySpan.style.fontWeight = "bold";
+	                urgencySpan.style.display = "block";
+	                container.appendChild(urgencySpan);
+	            }
+
+	            return { domNodes: [container] };
+	        },
+
+	        eventDidMount: function(info) {
+	            const urgency = info.event.extendedProps?.urgency?.toLowerCase();
+	            if (urgency === "emergency") {
+	                info.el.style.backgroundColor = "red";
+	                info.el.style.color = "white";
+	            } else if (urgency === "routine") {
+	                info.el.style.backgroundColor = "green";
+	                info.el.style.color = "white";
+	            }
+	        },
+
+	        eventClick: function (info) {
+	            const data = info.event.extendedProps;
+	            document.getElementById("petName").value = data.pet_name;
+	            document.getElementById("purpose").value = data.purpose;
+	            document.getElementById("urgency").value = data.urgency;
+	            document.getElementById("datetime").value = `${data.date} ${data.time}`;
+
+	            document.getElementById("modal-overlay").classList.add("active");
+	            document.getElementById("appointment-modal").classList.add("active");
+
+	            const urgencyInput = document.getElementById("urgency");
+	            urgencyInput.value = data.urgency;
+
+	            if (data.urgency.toLowerCase() === "routine") {
+	                urgencyInput.style.color = "green";
+	            } else if (data.urgency.toLowerCase() === "emergency") {
+	                urgencyInput.style.color = "red";
+	            } else {
+	                urgencyInput.style.color = ""; // default
+	            }
+	        }
+	    });
+	    calendar.render();
+
+	    document.getElementById("close-modal").addEventListener("click", function () {
+	        document.getElementById("modal-overlay").classList.remove("active");
+	        document.getElementById("appointment-modal").classList.remove("active");
+	    });
+	});
+
+	document.addEventListener("DOMContentLoaded", function () {
+  		const openBtn = document.getElementById("open-profile-modal");
+  		const modal = document.getElementById("profile-modal");
+  		const overlay = document.getElementById("modal-overlay");
+  		const closeBtn = document.getElementById("close-profile-modal");
+  		const editBtn = document.getElementById("edit-btn");
+  		const saveBtn = document.getElementById("save-btn");
+  		const inputs = document.querySelectorAll("#profile-form input");
+
+  		openBtn.addEventListener("click", function (e) {
+    		e.preventDefault();
+    		fetch("/api/vet/get_profile")
+      			.then(res => res.json())
+      			.then(data => {
+        			document.getElementById("name").value = data.name;
+        			document.getElementById("email").value = data.email;
+        			document.getElementById("contact").value = data.contact;
+        			document.getElementById("specialty").value = data.specialty;
+        			modal.classList.add("active");
+        			overlay.classList.add("active");
+      			});
+  			});
+
+  		closeBtn.addEventListener("click", function () {
+    		modal.classList.remove("active");
+    		overlay.classList.remove("active");
+    		inputs.forEach(input => {
+      			input.setAttribute("readonly", true);
+      			input.classList.remove("editable");
+    		});
+    		document.getElementById("success-message").style.display = "none";
+    		editBtn.style.display = "inline-block";
+    		saveBtn.style.display = "none";
+  		});
+
+  		editBtn.addEventListener("click", function () {
+    		inputs.forEach(input => {
+      			input.removeAttribute("readonly");
+      			input.classList.add("editable");
+    		});
+    		document.getElementById("success-message").style.display = "none";
+    		editBtn.style.display = "none";
+  	  		saveBtn.style.display = "inline-block";
+  		});
+
+  		document.getElementById("profile-form").addEventListener("submit", function (e) {
+    		e.preventDefault();
+    		const formData = new FormData(e.target);
+    		fetch("/api/vet/update_profile", {
+      			method: "POST",
+      			body: formData
+    		}).then(res => res.json()).then(data => {
+      			if (data.success) {
+        			document.getElementById("success-message").innerText = "Profile updated successfully!";
+        			document.getElementById("success-message").style.display = "block";
+        			inputs.forEach(input => {
+          				input.setAttribute("readonly", true);
+          				input.classList.remove("editable");
+        			});
+        			editBtn.style.display = "inline-block";
+        			saveBtn.style.display = "none";
+      			}
+    		});
+  		});
+	});
+	</script>
+
+
+
+</body>
+</html>

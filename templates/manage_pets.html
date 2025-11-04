@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Manage Pets - VeteriCare</title>
+    <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css')}}">
+    <link rel="icon" href="{{ url_for('static', filename='imgs/logoo.png') }}">
+</head>
+<body class="main">
+    <div class="dashboard-container">
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <div class="flash-message">
+                    {% for message in messages %}
+                        <p>{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <h2>Your Pets</h2>
+
+        <!-- Pets Table -->
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Breed</th>
+                    <th>Age</th>
+                    <th>Gender</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pet in pets %}
+                <tr>
+                    <form method="POST" action="/petowner/pets">
+                        <td><input name="name" value="{{ pet.name }}" required></td>
+                        <td><input name="breed" value="{{ pet.breed }}" required></td>
+                        <td><input type="number" name="age" value="{{ pet.age }}" required></td>
+                        <td>
+                            <select name="gender" required>
+                                <option value="Male" {% if pet.gender == "Male" %} selected {% endif %}>Male</option>
+                                <option value="Female" {% if pet.gender == "Female" %} selected {% endif %}>Female</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input type="hidden" name="petId" value="{{ pet.petId }}">
+                            <button type="submit" name="action" value="update" class="update-btn">Update</button>
+                            <button type="button" class="delete-btn" onclick="openDeleteModal({{ pet.petId }})">Remove</button>
+
+
+                        </td>
+                    </form>
+                </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+
+        <!-- Delete Confirmation Modal -->
+        <div id="deleteModalOverlay" class="delete-modal-overlay"></div>
+        <div id="deleteModal" class="delete-modal">
+            <h3>Confirm Deletion</h3>
+            <p>Are you sure you want to remove this pet?</p>
+            <div class="delete-modal-buttons" style="justify-content: flex-end;">
+                <button class="cancel-delete" onclick="closeDeleteModal()">Cancel</button>
+                <button id="confirmDeleteBtn" class="confirm-delete">Remove</button>
+            </div>
+        </div>
+
+        <!-- Add Pet Button -->
+        <div class="add-pet-section">
+            <button class="add-btn" onclick="toggleAddForm()">+ Add Pet</button>
+
+            <!-- Add Pet Form -->
+            <div id="addPetForm" class="popup-form hidden">
+                <form method="POST" action="/petowner/pets" id="addPetFormElement">
+                    <input type="hidden" name="action" value="add">                    
+                    <input type="text" name="name" placeholder="Name" required>
+                    <input type="text" name="breed" placeholder="Breed" required>
+                    <input type="number" name="age" placeholder="Age" required>
+                    <select name="gender" required>
+                        <option value="">Select Gender</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                    </select>
+                    <div class="form-buttons">
+                        <button type="submit">Save</button>
+                        <button type="button" onclick="cancelAddForm()">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function toggleAddForm() {
+            const form = document.getElementById('addPetForm');
+            form.classList.toggle('hidden');
+        }
+
+        function cancelAddForm() {
+            const form = document.getElementById('addPetFormElement');
+            form.reset();
+            document.getElementById('addPetForm').classList.add('hidden');
+        }
+
+        let deletePetId = null;
+
+        // Open modal
+        function openDeleteModal(petId) {
+            deletePetId = petId;
+            document.getElementById('deleteModal').classList.add('active');
+            document.getElementById('deleteModalOverlay').classList.add('active');
+        }
+
+        // Close modal
+        function closeDeleteModal() {
+            deletePetId = null;
+            document.getElementById('deleteModal').classList.remove('active');
+            document.getElementById('deleteModalOverlay').classList.remove('active');
+        }
+
+        // Confirm delete
+        document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+            if (deletePetId) {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '/petowner/pets';
+
+                const actionInput = document.createElement('input');
+                actionInput.type = 'hidden';
+                actionInput.name = 'action';
+                actionInput.value = 'delete';
+                form.appendChild(actionInput);
+
+                const petIdInput = document.createElement('input');
+                petIdInput.type = 'hidden';
+                petIdInput.name = 'petId';
+                petIdInput.value = deletePetId;
+                form.appendChild(petIdInput);
+
+                document.body.appendChild(form);
+                form.submit();
+            }
+        });
+    </script>
+
+</body>
+</html>

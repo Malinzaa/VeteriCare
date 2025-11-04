@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Users - VeteriCare</title>
+    <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css')}}">
+    <link rel="icon" href="{{ url_for('static', filename='imgs/logoo.png') }}">
+</head>
+<body class="main">
+
+    <div class="manage-users-container">
+        <header class="manage-users-header">
+            <h2>Manage Users</h2>
+            <div class="search-filter-container">
+                <input type="text" id="searchBar" placeholder="Search by name or email...">
+                <select id="roleFilter">
+                    <option value="all">All Roles</option>
+                    <option value="pet_owner">Pet Owners</option>
+                    <option value="veterinarian">Veterinarians</option>
+                    <option value="staff">Staff</option>
+                    <option value="admin">Admins</option>
+                </select>
+            </div>
+        </header>
+
+        <div id="userSuccessMsg" class="flash-message" style="display: none;"></div>
+
+
+        <section class="table-section">
+            <table id="usersTable" class="styled-users-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Contact</th>
+                        <th>Registered Pets</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                    <!-- Users loaded dynamically via JS -->
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <!-- VIEW PETS MODAL (OUTSIDE CONTAINER) -->
+    <div class="manage-users-modal" id="viewPetsModal">
+        <div class="manage-users-modal-content">
+            <span class="close-btn" id="closeModal">&times;</span>
+            <h3>Pets Registered to Owner</h3>
+            <table id="petsTable">
+                <thead>
+                    <tr>
+                        <th>Pet Name</th>
+                        <th>Type</th>
+                        <th>Breed</th>
+                        <th>Age</th>
+                    </tr>
+                </thead>
+                <tbody id="petsTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Delete User Modal -->
+	<div id="deleteUserModalOverlay" class="delete-modal-overlay"></div>
+	<div id="deleteUserModal" class="delete-modal">
+	    <h3>Confirm Deletion</h3>
+	    <p>Are you sure you want to remove this user?</p>
+	    <div class="delete-modal-buttons" style="justify-content: flex-end;">
+	        <button class="cancel-delete" onclick="closeDeleteUserModal()">Cancel</button>
+	        <button id="confirmDeleteUserBtn" class="confirm-delete">Remove</button>
+	    </div>
+	</div>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const container = document.querySelector('.manage-users-container');
+    const viewPetsModal = document.querySelector("#viewPetsModal");
+    const closeModal = document.querySelector("#closeModal");
+    const searchBar = document.querySelector('#searchBar');
+    const roleFilter = document.querySelector('#roleFilter');
+    const deleteModal = document.querySelector("#deleteUserModal");
+    const deleteModalOverlay = document.querySelector("#deleteUserModalOverlay");
+    const confirmDeleteBtn = document.querySelector("#confirmDeleteUserBtn");
+    let userToDelete = null;
+
+    // Fetch users and populate table
+    function fetchUsers() {
+        const search = searchBar.value;
+        const role = roleFilter.value;
+
+        fetch(`/admin/get_users?search=${search}&role=${role}`)
+            .then(res => res.json())
+            .then(users => {
+                const tbody = document.querySelector('#usersTableBody');
+                tbody.innerHTML = '';
+
+                users.forEach(user => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${user.name}</td>
+                            <td>${user.email}</td>
+                            <td>${user.role}</td>
+                            <td>${user.contact || '-'}</td>
+                            <td class="action-buttons">
+                                ${user.role === 'pet_owner' ? 
+                                    `<button class="view-btn" onclick="viewPets(${user.userId})">View Pets</button>` : '-'}
+                            </td>
+                            <td>
+                                <button class="delete-btn" onclick="deleteUser(${user.userId})">Remove User</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            });
+    }
+
+    searchBar.addEventListener('input', fetchUsers);
+    roleFilter.addEventListener('change', fetchUsers);
+    fetchUsers();
+
+    // View Pets Modal
+    window.viewPets = function(ownerId) {
+        fetch(`/admin/get_user_pets/${ownerId}`)
+            .then(res => { if (!res.ok) throw new Error('Failed to fetch pets'); return res.json(); })
+            .then(pets => {
+                const tbody = document.querySelector('#petsTableBody');
+                tbody.innerHTML = '';
+                pets.forEach(pet => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${pet.name}</td>
+                            <td>${pet.gender || '-'}</td>
+                            <td>${pet.breed}</td>
+                            <td>${pet.age}</td>
+                        </tr>
+                    `;
+                });
+                viewPetsModal.style.display = 'block';
+                container.classList.add('modal-open'); // only container is blurred
+            })
+            .catch(err => alert("Failed to load pets: " + err.message));
+    }
+
+    closeModal.addEventListener("click", () => {
+        viewPetsModal.style.display = 'none';
+        container.classList.remove('modal-open');
+    });
+
+    window.onclick = (e) => {
+        if (e.target === viewPetsModal) {
+            viewPetsModal.style.display = 'none';
+            container.classList.remove('modal-open');
+        }
+    };
+
+    // Delete User Modal
+    window.deleteUser = function(userId) {
+        userToDelete = userId;
+        deleteModal.classList.add('active');
+        deleteModalOverlay.classList.add('active');
+        container.classList.add('modal-open'); // blur only container
+    };
+
+    window.closeDeleteUserModal = function() {
+        userToDelete = null;
+        deleteModal.classList.remove('active');
+        deleteModalOverlay.classList.remove('active');
+        container.classList.remove('modal-open');
+    };
+
+    confirmDeleteBtn.addEventListener('click', () => {
+        if (!userToDelete) return;
+        fetch(`/admin/delete_user/${userToDelete}`, { 
+            method: 'POST',
+            credentials: 'same-origin'
+        })
+        .then(res => res.json())
+        .then(resp => {
+            window.closeDeleteUserModal();
+            if (resp.success) {
+			    fetchUsers();
+			    const msgDiv = document.getElementById('userSuccessMsg');
+			    msgDiv.textContent = "User deleted successfully!";
+			    msgDiv.style.display = 'block';
+			    setTimeout(() => { msgDiv.style.display = 'none'; }, 3000); // hide after 3s
+			} else {
+			    alert("Failed to delete user: " + resp.message);
+			}
+
+        })
+        .catch(err => alert("Failed to delete user: " + err.message));
+    });
+
+    deleteModalOverlay.addEventListener('click', window.closeDeleteUserModal);
+});
+</script>
+</body>
+</html>

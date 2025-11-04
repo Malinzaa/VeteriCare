@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Database - VeteriCare</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" href="{{ url_for('static', filename='imgs/logoo.png') }}" sizes="192x192">
+</head>
+<body class="main manage-db-page">
+    <div class="dashboard-container manage-db-container">
+
+        <!-- Page Header -->
+        <div class="dashboard-header manage-db-header">
+            <h2>Manage Database</h2>
+            <div class="header-right">
+                <a href="{{ url_for('admin_backup_all') }}" class="add-btn">Backup Entire DB</a>
+            </div>
+        </div>
+
+        <!-- Search -->
+        <div class="db-search-filter">
+		    <input type="text" id="searchBar" placeholder="Search in all tables..." value="{{ search }}">
+		    <button id="searchBtn">Search</button>
+		</div>
+
+        {% for table in tables %}
+		<div class="manage-users-container">
+		    <!-- Table Header -->
+		    <div class="dashboard-header table-header" onclick="toggleTable('{{ table.name }}')">
+		        <h3>{{ table.name }}</h3>
+		        <div class="table-header-actions">
+		            <a href="{{ url_for('admin_backup_table', table_name=table.name) }}" class="add-btn small-btn">Backup Table</a>
+		            <span class="toggle-icon" id="toggle-{{ table.name }}">+</span>
+		        </div>
+		    </div>
+
+		    <!-- Table Wrapper -->
+		    <div class="table-wrapper" id="wrapper-{{ table.name }}" style="display:none;">
+		        <table class="styled-users-table" id="table-{{ table.name }}">
+		            <thead>
+		                <tr>
+		                    {% for col in table.columns %}
+		                    <th>{{ col }}</th>
+		                    {% endfor %}
+		                    <th>Actions</th>
+		                </tr>
+		            </thead>
+		            <tbody>
+		                {% for row in table.rows %}
+		                <tr>
+		                    {% for col in table.columns %}
+		                    <td data-label="{{ col }}">{{ row[col] }}</td>
+		                    {% endfor %}
+		                    <td class="action-buttons">
+                                {% if table.name not in ['login', 'petowner', 'veterinarian', 'staff', 'admin'] %}
+                                    <button class="update-btn" onclick="editRow(this, '{{ table.name }}', '{{ table.primary_key }}')">Edit</button>
+                                {% endif %}
+                                <button class="delete-btn" onclick="deleteRow('{{ table.name }}', '{{ table.primary_key }}', '{{ row[table.primary_key] }}')">Delete</button>
+                            </td>
+
+		                </tr>
+		                {% endfor %}
+		            </tbody>
+		        </table>
+		    </div>
+		</div>
+		{% endfor %}
+
+
+    </div>
+
+    <!-- Modal Overlay -->
+    <div class="modal-overlay" id="modal-overlay"></div>
+
+    <!-- Edit Modal -->
+    <div class="modal" id="editModal">
+        <h3>Edit Record</h3>
+        <div id="editSuccessMsg" class="success-message" style="display:none;">
+            Record updated successfully!
+        </div>
+
+        <form id="editForm">
+            <div id="editFields"></div>
+            <div class="modal-buttons">
+                <button type="button" onclick="closeEditModal()" class="cancel-delete">Close</button>
+                <button type="submit" class="confirm-delete">Save</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Delete Record Modal -->
+    <div id="deleteRecordModalOverlay" class="delete-modal-overlay"></div>
+    <div id="deleteRecordModal" class="delete-modal">
+        <h3>Confirm Deletion</h3>
+        <p>Are you sure you want to remove this record?</p>
+        <div class="delete-modal-buttons" style="justify-content: flex-end;">
+            <button class="cancel-delete" onclick="closeDeleteRecordModal()">Cancel</button>
+            <button id="confirmDeleteRecordBtn" class="confirm-delete">Delete</button>
+        </div>
+    </div>
+
+
+<script>
+let currentEdit = {table:'', pk:'', pk_value:''};
+
+function editRow(btn, tableName, pkName){
+    const row = btn.closest("tr");
+    const columns = Array.from(row.parentElement.parentElement.querySelectorAll("thead th"))
+                        .map(h => h.innerText).slice(0,-1);
+
+    currentEdit = {table: tableName, pk: pkName, pk_value: row.querySelector(`[data-label="${pkName}"]`).innerText};
+
+    const editFieldsDiv = document.getElementById("editFields");
+    editFieldsDiv.innerHTML = '';
+
+    columns.forEach(col => {
+        const value = row.querySelector(`[data-label="${col}"]`).innerText;
+
+        // Disable purpose and urgency_level exactly
+        const isDisabled = (col.toLowerCase() === 'purpose' || col.toLowerCase() === 'urgency_level');
+        const disabledAttr = isDisabled ? 'disabled' : '';
+        const inputClass = isDisabled ? 'readonly-input' : '';
+
+        if(col.toLowerCase() === 'appstatus'){  // Dropdown for appointment status
+            editFieldsDiv.innerHTML += `
+                <div class="modal-field">
+                    <label>${col}</label>
+                    <select name="${col}" class="readonly-input" style="height:36px;">
+                        <option value="Pending" ${value==='Pending'?'selected':''}>Pending</option>
+                        <option value="Confirmed" ${value==='Confirmed'?'selected':''}>Confirmed</option>
+                        <option value="Completed" ${value==='Completed'?'selected':''}>Completed</option>
+                        <option value="Cancelled" ${value==='Cancelled'?'selected':''}>Cancelled</option>
+                    </select>
+                </div>
+            `;
+        } else {  // Normal input
+            editFieldsDiv.innerHTML += `
+                <div class="modal-field">
+                    <label>${col}</label>
+                    <input type="text" name="${col}" value="${value}" class="${inputClass}" ${disabledAttr} />
+                </div>
+            `;
+        }
+    });
+
+
+    document.getElementById("modal-overlay").classList.add("active");
+    document.getElementById("editModal").classList.add("active");
+}
+
+
+
+function closeEditModal(){
+    document.getElementById("modal-overlay").classList.remove("active");
+    document.getElementById("editModal").classList.remove("active");
+}
+
+document.getElementById("editForm").addEventListener("submit", function(e){
+    e.preventDefault();
+
+    const inputs = this.querySelectorAll("input, select");
+    let updates = {};
+    inputs.forEach(input => {
+        if(!input.readOnly && !input.disabled){
+            updates[input.name] = input.value;
+        }
+    });
+
+    fetch(`/admin/update_record/${currentEdit.table}`, {
+        method: "POST",
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+            pk: currentEdit.pk,
+            pk_value: currentEdit.pk_value,
+            updates: updates
+        })
+    }).then(res => res.json()).then(data => {
+        if(data.success){
+            // Show success message
+            const successMsg = document.getElementById("editSuccessMsg");
+            successMsg.style.display = "block";
+
+            // Update the row in the table dynamically
+            const table = document.getElementById(`table-${currentEdit.table}`);
+            const row = Array.from(table.tBodies[0].rows)
+                             .find(r => r.querySelector(`[data-label="${currentEdit.pk}"]`).innerText === currentEdit.pk_value);
+
+            if(row){
+                Object.keys(updates).forEach(col => {
+                    const cell = row.querySelector(`[data-label="${col}"]`);
+                    if(cell){
+                        cell.innerText = updates[col];
+                    }
+                });
+            }
+
+        } else {
+            alert("Error updating record: " + data.message);
+        }
+    }).catch(err => alert("Error updating record: " + err));
+});
+
+function deleteRow(tableName, pkName, pkValue){
+    // Find the actual row element
+    const table = document.getElementById(`table-${tableName}`);
+    const row = Array.from(table.tBodies[0].rows)
+                     .find(r => r.querySelector(`[data-label="${pkName}"]`).innerText === pkValue);
+
+    recordToDelete = {table: tableName, pk: pkName, pk_value: pkValue, rowElement: row};
+
+    // Show confirmation modal
+    document.getElementById("deleteRecordModal").classList.add("active");
+    document.getElementById("deleteRecordModalOverlay").classList.add("active");
+    document.querySelector(".manage-db-container").classList.add("modal-open");
+}
+
+function closeDeleteRecordModal(){
+    document.getElementById("deleteRecordModal").classList.remove("active");
+    document.getElementById("deleteRecordModalOverlay").classList.remove("active");
+    document.querySelector(".manage-db-container").classList.remove("modal-open");
+}
+
+document.getElementById("confirmDeleteRecordBtn").addEventListener("click", function(){
+    if(!recordToDelete.table) return;
+
+    fetch(`/admin/delete_record/${recordToDelete.table}/${recordToDelete.pk_value}?pk=${recordToDelete.pk}`, {method:'POST'})
+    .then(res => res.json())
+    .then(data => {
+        // Ensure table stays expanded
+        const wrapper = document.getElementById(`wrapper-${recordToDelete.table}`);
+        const icon = document.getElementById(`toggle-${recordToDelete.table}`);
+        wrapper.style.display = "block";
+        icon.innerText = "-";
+
+        if(data.success){
+            // Remove row dynamically
+            if(recordToDelete.rowElement) recordToDelete.rowElement.remove();
+        } else {
+            alert("Error deleting record: "+data.message);
+        }
+
+        // Close modal and clear record
+        closeDeleteRecordModal();
+        recordToDelete = {table:'', pk:'', pk_value:'', rowElement:null};
+    })
+    .catch(err => {
+        // Ensure table stays expanded even on error
+        const wrapper = document.getElementById(`wrapper-${recordToDelete.table}`);
+        const icon = document.getElementById(`toggle-${recordToDelete.table}`);
+        wrapper.style.display = "block";
+        icon.innerText = "-";
+
+        closeDeleteRecordModal();
+        alert("Error deleting record: "+err);
+    });
+});
+
+
+document.getElementById("deleteRecordModalOverlay").addEventListener("click", closeDeleteRecordModal);
+
+// SEARCH FUNCTIONALITY
+document.getElementById("searchBtn").addEventListener("click", performSearch);
+document.getElementById("searchBar").addEventListener("keyup", function(e){
+    if(e.key === "Enter") performSearch();
+});
+
+function performSearch(){
+    const query = document.getElementById("searchBar").value.toLowerCase().trim();
+
+    // Loop through all table containers
+    const allTables = document.querySelectorAll(".manage-users-container");
+
+    allTables.forEach(container => {
+        const rows = container.querySelectorAll("tbody tr");
+        let hasMatch = false;
+
+        rows.forEach(row => {
+            const rowText = row.innerText.toLowerCase();
+            if(query === "" || rowText.includes(query)){
+                row.style.display = ""; // show matching row
+                hasMatch = true;
+            } else {
+                row.style.display = "none"; // hide non-matching row
+            }
+        });
+
+        // Show/hide entire table based on if it has matches
+        if(hasMatch || query === ""){
+            container.style.display = "";
+        } else {
+            container.style.display = "none";
+        }
+
+        // Keep all tables collapsed after search
+        const wrapper = container.querySelector(".table-wrapper");
+        const icon = container.querySelector(".toggle-icon");
+        if(wrapper) wrapper.style.display = "none";
+        if(icon) icon.innerText = "+";
+    });
+}
+
+// TOGGLE TABLE (expand/collapse)
+function toggleTable(tableName){
+    const wrapper = document.getElementById(`wrapper-${tableName}`);
+    const icon = document.getElementById(`toggle-${tableName}`);
+
+    if(wrapper.style.display === "none" || wrapper.style.display === ""){
+        wrapper.style.display = "block";
+        icon.innerText = "-";
+    } else {
+        wrapper.style.display = "none";
+        icon.innerText = "+";
+    }
+}
+
+</script>
+
+</body>
+</html>

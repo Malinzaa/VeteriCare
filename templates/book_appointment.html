@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Book Appointment - VeteriCare</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  />
+</head>
+<body class="main">
+
+  <!-- Dashboard Header -->
+  <div class="dashboard-header">
+    <div class="logo-section">
+      <img src="{{ url_for('static', filename='imgs/logoo.png') }}" alt="VeteriCare Logo" class="logo-img">
+    </div>
+    <h2>Book an Appointment</h2>
+
+    <div class="profile-dropdown">
+      <div class="profile-icon">
+        <i class="fas fa-user-circle fas-2x"></i>
+        <i class="fas fa-caret-down"></i>
+      </div>
+      <div class="dropdown-content">
+        <a href="#" id="open-profile-modal">View Profile</a>
+        <a href="/logout">Logout</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Booking Form Container -->
+  <div class="dashboard-container">
+    <div class="form-container">
+      <form id="appointment-form" method="POST" action="/petowner/book">
+
+        <div class="form-field">
+          <label for="pet_id">Select Pet:</label>
+          <select id="petId" name="petId" required>
+		    <option value="">-- Select Pet --</option>
+		    {% for pet in pets %}
+		        <option value="{{ pet.petId }}">{{ pet.name }}</option>
+		    {% endfor %}
+		</select>
+        </div>
+
+        <div class="form-field">
+          <label for="purpose">Purpose:</label>
+          <input type="text" id="purpose" name="purpose" placeholder="Enter the purpose of visit" required>
+        </div>
+
+        <div class="form-field">
+          <label for="symptoms">Describe Symptoms:</label>
+          <textarea id="symptoms" name="symptoms" rows="8" placeholder="Describe the pet's symptoms or issues" required></textarea>
+        </div>
+
+        <div class="btn-group">
+          <button type="submit" class="btn-submit">Book Appointment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Background Overlay -->
+  <div class="modal-overlay" id="modal-overlay"></div>
+
+  <!-- Profile Modal -->
+  <div class="modal" id="profile-modal">
+    <div class="profile-container">
+      <h2>My Profile</h2>
+
+      <div id="success-message" class="success-message" style="display: none;"></div>
+
+      <form id="profile-form">
+        <div class="profile-field">
+          <label for="name">Name:</label>
+          <input type="text" name="name" id="name" readonly>
+        </div>
+
+        <div class="profile-field">
+          <label for="email">Email:</label>
+          <input type="email" name="email" id="email" readonly>
+        </div>
+
+        <div class="profile-field">
+          <label for="contact">Contact:</label>
+          <input type="text" name="contact" id="contact" readonly>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="edit-btn">Edit</button>
+          <button type="submit" id="save-btn" style="display: none;">Save</button>
+          <button type="button" id="close-modal">Close</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Profile Modal Logic
+    document.addEventListener("DOMContentLoaded", function () {
+      const openBtn = document.getElementById("open-profile-modal");
+      const modal = document.getElementById("profile-modal");
+      const overlay = document.getElementById("modal-overlay");
+      const closeBtn = document.getElementById("close-modal");
+      const editBtn = document.getElementById("edit-btn");
+      const saveBtn = document.getElementById("save-btn");
+      const inputs = document.querySelectorAll("#profile-form input");
+
+      openBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        fetch("/api/get_profile")
+          .then(res => res.json())
+          .then(data => {
+            document.getElementById("name").value = data.name;
+            document.getElementById("email").value = data.email;
+            document.getElementById("contact").value = data.contact;
+            modal.classList.add("active");
+            overlay.classList.add("active");
+          });
+      });
+
+      closeBtn.addEventListener("click", function () {
+        modal.classList.remove("active");
+        overlay.classList.remove("active");
+        inputs.forEach(input => {
+          input.setAttribute("readonly", true);
+          input.classList.remove("editable");
+        });
+        document.getElementById("success-message").style.display = "none";
+        editBtn.style.display = "inline-block";
+        saveBtn.style.display = "none";
+      });
+
+      editBtn.addEventListener("click", function () {
+        inputs.forEach(input => {
+          input.removeAttribute("readonly");
+          input.classList.add("editable");
+        });
+        editBtn.style.display = "none";
+        saveBtn.style.display = "inline-block";
+      });
+
+      document.getElementById("profile-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        fetch("/api/update_profile", { method: "POST", body: formData })
+          .then(res => res.json())
+          .then(data => {
+            if (data.success) {
+              document.getElementById("success-message").innerText = "Profile updated successfully!";
+              document.getElementById("success-message").style.display = "block";
+              inputs.forEach(input => {
+                input.setAttribute("readonly", true);
+                input.classList.remove("editable");
+              });
+              editBtn.style.display = "inline-block";
+              saveBtn.style.display = "none";
+            }
+          });
+      });
+    });
+  </script>
+
+</body>
+</html>

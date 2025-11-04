@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Select Role - Vetericare</title>
+	<link rel="stylesheet" href="{{ url_for('static',filename='css/style.css')}}">
+
+</head>
+<body class="{{page}}">
+	<div class="selectrole-container">
+		<div class="logo-container">
+		    <img src="{{ url_for('static', filename='imgs/logoo.png') }}" alt="VeteriCare Logo" class="logo">
+		</div>
+    	<h2>Select your Role</h2>
+    	<a href="{{ url_for('register') }}?role=pet_owner"><button type="button">Pet Owner</button></a><br><br>
+    	<a href="{{ url_for('register') }}?role=veterinarian"><button type="button">Veterinarian</button></a><br><br>
+    	<a href="{{ url_for('register') }}?role=staff"><button type="button">Clinic Staff</button></a><br><br>
+    	<a href="{{ url_for('register') }}?role=admin"><button type="button">Admin</button></a>
+	</div>
+
+
+
+</body>
+</html>

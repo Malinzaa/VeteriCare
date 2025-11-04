@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage Pet Health Records - VeteriCare</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='imgs/logoo.png') }}">
+</head>
+<body class="main">
+  <div class="dashboard-container">
+
+    <h2>Manage Pet Health Records</h2>
+
+    <!-- Pets Table -->
+    <table class="styled-table">
+      <thead>
+        <tr>
+          <th>Pet Name</th>
+          <th>Age</th>
+          <th>Breed</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pet in pets %}
+        <tr>
+          <td>{{ pet.pet_name }}</td>
+          <td>{{ pet.age }}</td>
+          <td>{{ pet.breed }}</td>
+          <td>
+            <button class="update-btn" onclick="openRecords({{ pet.petId }}, '{{ pet.pet_name }}')">View Records</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Record Section Popup -->
+    <div id="recordsOverlay" class="delete-modal-overlay"></div>
+    <div id="recordsModal" class="delete-modal">
+      <h3 id="recordsModalTitle">Pet Health Records</h3>
+      <div id="recordMessage" class="success-message"></div>
+      <div id="recordsList" class="records-container"></div>
+
+      <h4 style="margin-top:20px;">Add New Record</h4>
+      <form id="addRecordForm" onsubmit="addRecord(event)">
+        <textarea name="diagnosis" placeholder="Diagnosis" required></textarea>
+        <textarea name="prescription" placeholder="Prescription" required></textarea>
+        <textarea name="notes" placeholder="Additional Notes (optional)"></textarea>
+
+        <!-- Delete Confirmation Modal -->
+        <div id="deleteConfirmOverlay" class="delete-modal-overlay"></div>
+        <div id="deleteConfirmModal" class="delete-modal">
+          <h3>Confirm Deletion</h3>
+          <p>Are you sure you want to delete this record?</p>
+          <div class="delete-modal-buttons">
+            <button class="cancel-delete" onclick="closeDeleteConfirm()">Cancel</button>
+            <button class="confirm-delete" onclick="confirmDeleteRecord()">Delete</button>
+          </div>
+        </div>
+
+        <div class="addRecord-modal-buttons" style="justify-content:flex-end;">
+          <button type="button" class="close" onclick="closeRecords()">Close</button>
+          <button type="submit" class="addRecord">Add Record</button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+
+  <script>
+    let currentPetId = null;
+
+    // ✅ Open modal and load pet records
+    function openRecords(petId, petName) {
+      currentPetId = petId;
+      document.getElementById("recordsModalTitle").innerText = `Health Records for ${petName}`;
+      document.getElementById("recordsModal").classList.add("active");
+      document.getElementById("recordsOverlay").classList.add("active");
+      loadRecords(petId);
+    }
+
+    // ✅ Close modal and clear list
+    function closeRecords() {
+      document.getElementById("recordsModal").classList.remove("active");
+      document.getElementById("recordsOverlay").classList.remove("active");
+      document.getElementById("recordsList").innerHTML = "";
+    }
+
+    // ✅ Fetch and display treatment records for a pet
+    function loadRecords(petId) {
+      fetch(`/vet/get-records/${petId}`)
+        .then(res => {
+          if (!res.ok) throw new Error("Failed to load records");
+          return res.json();
+        })
+        .then(records => {
+          const container = document.getElementById("recordsList");
+          container.innerHTML = "";
+
+          if (!records || records.length === 0) {
+            container.innerHTML = "<p>No records found for this pet.</p>";
+            return;
+          }
+
+          records.forEach(record => {
+            const card = document.createElement("div");
+            card.classList.add("record-card");
+            card.innerHTML = `
+              <p><strong>Date:</strong> ${record.treatment_date ? new Date(record.treatment_date).toDateString().replace(/^(\w+) (\w+) (\d+) (\d+)$/, '$1, $3 $2 $4') : '-'}</p>
+              <p><strong>Diagnosis:</strong> ${record.diagnosis || '-'}</p>
+              <p><strong>Prescription:</strong> ${record.prescription || '-'}</p>
+              <p><strong>Notes:</strong> ${record.notes || '-'}</p>
+              <div style="text-align:right;">
+                <button class="delete-btn" onclick="deleteRecord(${record.recordId}, ${petId})">Delete</button>
+              </div>
+            `;
+            container.appendChild(card);
+          });
+        })
+        .catch(err => {
+          console.error(err);
+          // ✅ Show user-friendly message instead of error
+          const container = document.getElementById("recordsList");
+          container.innerHTML = "<p>No records found for this pet.</p>";
+        });
+    }
+
+    // ✅ Add new treatment record
+    function addRecord(e) {
+      e.preventDefault();
+
+      const form = e.target;
+      const diagnosis = form.diagnosis.value.trim();
+      const prescription = form.prescription.value.trim();
+      const notes = form.notes.value.trim();
+
+      if (!diagnosis || !prescription) {
+        alert("Please fill in all required fields (Diagnosis and Prescription).");
+        return;
+      }
+
+      const payload = { petId: currentPetId, diagnosis, prescription, notes };
+
+      fetch("/vet/add-record", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error("Failed to add record");
+          return res.json();
+        })
+        .then(resp => {
+          if (resp.status === "success") {
+            const msg = document.getElementById("recordMessage");
+            msg.textContent = "Record added successfully!";
+            msg.style.display = "block";
+            form.reset();
+
+            setTimeout(() => {
+                msg.style.display = "none";
+            }, 3000);
+
+            // Small delay before reloading records
+            setTimeout(() => {
+                loadRecords(currentPetId);
+            }, 100); // 100ms delay
+        } else {
+            alert("Error adding record.");
+          }
+        })
+        .catch(err => {
+          console.error(err);
+          alert("An error occurred while adding the record.");
+        });
+    }
+
+    // ✅ Delete a treatment record
+    let recordToDelete = null;
+    let petIdToReload = null;
+
+    function deleteRecord(recordId, petId) {
+      recordToDelete = recordId;
+      petIdToReload = petId;
+      document.getElementById("deleteConfirmModal").classList.add("active");
+      document.getElementById("deleteConfirmOverlay").classList.add("active");
+    }
+
+    function closeDeleteConfirm() {
+      document.getElementById("deleteConfirmModal").classList.remove("active");
+      document.getElementById("deleteConfirmOverlay").classList.remove("active");
+      recordToDelete = null;
+      petIdToReload = null;
+    }
+
+    function confirmDeleteRecord() {
+      if (!recordToDelete) return;
+
+      fetch("/vet/delete-record", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recordId: recordToDelete })
+      })
+        .then(res => res.json())
+        .then(resp => {
+          if (resp.status === "deleted") {
+            closeDeleteConfirm();
+            loadRecords(petIdToReload);
+          } else {
+            alert("Error deleting record.");
+          }
+        })
+        .catch(err => {
+          console.error(err);
+          alert("An error occurred while deleting the record.");
+        });
+    }
+
+  </script>
+
+
+</body>
+</html>
